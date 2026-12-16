@@ -13,7 +13,9 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Accessibility service providing tap / swipe / key input without root.
@@ -27,9 +29,28 @@ class RvgAccessibilityService : AccessibilityService() {
             private set
 
         fun isEnabled(): Boolean = instance != null
+
+        // 1.3.7 event telemetry: onAccessibilityEvent stays a no-op for
+        // content, but counts/coalesces bursts so a flood is visible in
+        // /rvd/status instead of inferred after a crash. Events arriving
+        // within COALESCE_MS of the previous one count as coalesced.
+        const val COALESCE_MS = 50L
+        val eventCount = AtomicLong(0)
+        val coalescedEventCount = AtomicLong(0)
+        val lastEventAtMs = AtomicLong(0)
+        @Volatile var lastEventType: Int = -1
+        @Volatile var lastEventPackage: String? = null
+
+        // 1.3.7: screenshot/gesture mutual exclusion. Dec 16, 2026: a
+        // caption-field tap (selection mode + keyboard + hashtag
+        // overlay burst) with a screenshot landing during the gesture
+        // killed the whole process 3/3. One lock serializes gesture
+        // dispatch and takeScreenshot so they never overlap.
+        val inputLock = ReentrantLock()
     }
 
     override fun onServiceConnected() {
+        CrashDiagnostics.install(this)
         instance = this
         try {
             BindingState.from(this).recordConnected(System.currentTimeMillis())
@@ -58,7 +79,25 @@ class RvgAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Count/coalesce only — never read node content here. The
+        // subscription is already narrowed to typeWindowStateChanged
+        // (1.3.2); this keeps a burst from doing any real work on the
+        // service thread while still recording that it happened.
+        try {
+            val now = System.currentTimeMillis()
+            val prev = lastEventAtMs.getAndSet(now)
+            eventCount.incrementAndGet()
+            if (prev != 0L && now - prev < COALESCE_MS) {
+                coalescedEventCount.incrementAndGet()
+            }
+            if (event != null) {
+                lastEventType = event.eventType
+                lastEventPackage = event.packageName?.toString()
+            }
+        } catch (_: Exception) {
+        }
+    }
     override fun onInterrupt() {}
 
     /** Tap at (x, y) in screen pixels. Returns true if the gesture dispatched.
@@ -683,6 +722,16 @@ class RvgAccessibilityService : AccessibilityService() {
      */
     fun takeScreenshotPng(timeoutMs: Long = 8000): ByteArray? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        // Never overlap a gesture dispatch (1.3.7 mutual exclusion).
+        if (!inputLock.tryLock(timeoutMs, TimeUnit.MILLISECONDS)) return null
+        try {
+            return takeScreenshotPngLocked(timeoutMs)
+        } finally {
+            inputLock.unlock()
+        }
+    }
+
+    private fun takeScreenshotPngLocked(timeoutMs: Long): ByteArray? {
         val latch = CountDownLatch(1)
         val result = AtomicReference<Bitmap?>(null)
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -725,7 +774,18 @@ class RvgAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun dispatchGestureSync(gesture: GestureDescription): Boolean {        val latch = CountDownLatch(1)
+    private fun dispatchGestureSync(gesture: GestureDescription): Boolean {
+        // Never overlap a screenshot (1.3.7 mutual exclusion).
+        if (!inputLock.tryLock(5, TimeUnit.SECONDS)) return false
+        try {
+            return dispatchGestureSyncLocked(gesture)
+        } finally {
+            inputLock.unlock()
+        }
+    }
+
+    private fun dispatchGestureSyncLocked(gesture: GestureDescription): Boolean {
+        val latch = CountDownLatch(1)
         val ok = AtomicBoolean(false)
         dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {

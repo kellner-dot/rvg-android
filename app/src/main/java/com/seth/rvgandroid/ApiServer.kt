@@ -168,6 +168,19 @@ class ApiServer(private val ctx: Context, private val http: HttpServer) {
             .put("updateError", UpdateManager.lastUpdateError(ctx) ?: JSONObject.NULL)
             .put("lastUpdateCheckMs", UpdateManager.lastCheckMs(ctx))
             .put("lastUpdateResult", UpdateManager.lastUpdateResult(ctx) ?: JSONObject.NULL)
+            // Crash + event diagnostics (1.3.7): last persisted crash
+            // and accessibility-event burst counters, so a process
+            // death is diagnosable from status after restart.
+            .put("crashCount", CrashDiagnostics.crashCount(ctx))
+            .put("lastCrashAtMs", CrashDiagnostics.lastCrashAtMs(ctx))
+            .put("lastCrashSummary", CrashDiagnostics.lastCrashSummary(ctx) ?: JSONObject.NULL)
+            .put("lastCrashThread", CrashDiagnostics.lastCrashThread(ctx) ?: JSONObject.NULL)
+            .put("lastCrashStack", CrashDiagnostics.lastCrashStack(ctx) ?: JSONObject.NULL)
+            .put("accessibilityEventCount", RvgAccessibilityService.eventCount.get())
+            .put("coalescedEventCount", RvgAccessibilityService.coalescedEventCount.get())
+            .put("lastEventAtMs", RvgAccessibilityService.lastEventAtMs.get())
+            .put("lastEventType", RvgAccessibilityService.lastEventType)
+            .put("lastEventPackage", RvgAccessibilityService.lastEventPackage ?: JSONObject.NULL)
         return HttpServer.Response.json(o.toString())
     }
 

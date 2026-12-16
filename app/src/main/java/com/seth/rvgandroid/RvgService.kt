@@ -83,6 +83,7 @@ class RvgService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashDiagnostics.install(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
             NotificationChannel("rvg-svc", "RVG service", NotificationManager.IMPORTANCE_LOW)

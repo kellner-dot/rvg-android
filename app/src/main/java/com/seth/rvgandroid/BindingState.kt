@@ -24,6 +24,7 @@ class BindingState private constructor(private val prefs: SharedPreferences) : R
         private const val K_ATTEMPTS = "rebindAttemptsInEpisode"
         private const val K_LAST_ATTEMPT = "lastRebindAttemptMs"
         private const val K_LAST_OUTCOME = "lastRebindOutcome"
+        private const val K_KEEP_ENABLED = "keepAccessibilityEnabled"
 
         fun from(ctx: Context): BindingState =
             BindingState(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
@@ -35,6 +36,11 @@ class BindingState private constructor(private val prefs: SharedPreferences) : R
     val wasListedAtLastUnbind: Boolean get() = prefs.getBoolean(K_UNBIND_LISTED, false)
     val lastDestroyAtMs: Long get() = prefs.getLong(K_DESTROY_AT, 0)
     val lastOutcome: String? get() = prefs.getString(K_LAST_OUTCOME, null)
+    /** 1.3.8 opt-in: Seth explicitly asked the watchdog to restore the
+     *  listing if the system strips it. Default off; cleared on a
+     *  deliberate Settings toggle-off. */
+    val keepEnabled: Boolean get() = prefs.getBoolean(K_KEEP_ENABLED, false)
+    fun setKeepEnabled(on: Boolean) { prefs.edit().putBoolean(K_KEEP_ENABLED, on).apply() }
 
     override fun attemptsInEpisode(): Int = prefs.getInt(K_ATTEMPTS, 0)
     override fun lastAttemptMs(): Long = prefs.getLong(K_LAST_ATTEMPT, 0)

@@ -154,6 +154,10 @@ class ApiServer(private val ctx: Context, private val http: HttpServer) {
             .put("rebindAvailable", AndroidSecureSettings.isGrantHeld(ctx))
             .put("rebindLastOutcome", BindingState.from(ctx).lastOutcome ?: JSONObject.NULL)
             .put("rebindLastAtMs", BindingState.from(ctx).lastAttemptMs())
+            .put("wasListedAtLastUnbind", BindingState.from(ctx).wasListedAtLastUnbind)
+            .put("lastDestroyAtMs", BindingState.from(ctx).lastDestroyAtMs)
+            .put("keepEnabled", BindingState.from(ctx).keepEnabled)
+            .put("batteryExempt", (ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
             .put("imeEnabled", RvgInputMethodService.isEnabled(ctx))
             .put("imeActive", RvgInputMethodService.isActive(ctx))
             // Keyboard toggle state (1.3.4): active IME id + enabled set +

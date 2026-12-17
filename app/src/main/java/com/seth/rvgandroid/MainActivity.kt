@@ -59,6 +59,12 @@ class MainActivity : Activity() {
         btn("Start Agent") { RvgService.start(this); refresh() }
         btn("Stop Agent") { RvgService.stop(this); refresh() }
         btn("Re-enable accessibility now") { rebindNow() }
+        btn("Keep accessibility enabled (opt-in on/off)") {
+            val bs = BindingState.from(this)
+            bs.setKeepEnabled(!bs.keepEnabled)
+            Toast.makeText(this, "Keep accessibility enabled: ${bs.keepEnabled}", Toast.LENGTH_LONG).show()
+            refresh()
+        }
         btn("Switch keyboard (RVG ⇄ Gboard)") { toggleKeyboard() }
         btn("Copy Token (backup to Drive)") { copyToken() }
         btn("Check for Updates") { UpdateManager.checkNow(this) }
@@ -87,7 +93,7 @@ class MainActivity : Activity() {
             Screenshots: ${if (acc) "READY (via accessibility)" else "need accessibility"}
             Battery optimization disabled: $battOk
             Keyboard: ${ImeToggleAndroid.shortName(imeState.current)} (RVG enabled: ${if (imeState.rvgEnabled) "yes" else "no"}${if (!grant) ", one-tap switch needs the adb grant" else ""})
-            Auto-rebind: ${if (grant) "available (grant held)" else "unavailable — one-time adb grant needed"}
+            Auto-rebind: ${if (grant) "available (grant held)" else "unavailable — one-time adb grant needed"} (keep-enabled opt-in: ${bs.keepEnabled})
             Unbinds: ${bs.unbindCount}${if (bs.lastUnbindAtMs > 0) " (last ${java.util.Date(bs.lastUnbindAtMs)})" else ""}
             Last rebind: ${bs.lastOutcome ?: "—"}
             Update: ${UpdateManager.updateVersion(this)?.let { "v$it available" } ?: "latest"}${UpdateManager.lastUpdateError(this)?.let { " (last error: $it)" } ?: ""}

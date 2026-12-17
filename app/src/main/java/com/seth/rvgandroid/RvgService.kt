@@ -20,7 +20,10 @@ class RvgService : Service() {
 
         fun start(ctx: Context) {
             val i = Intent(ctx, RvgService::class.java)
-            ctx.startService(i)
+            // 1.3.8: foreground service (specialUse) so battery/OEM policy
+            // is less able to restrict the agent; onCreate calls
+            // startForeground immediately as required.
+            try { ctx.startForegroundService(i) } catch (_: Exception) { ctx.startService(i) }
         }
 
         fun stop(ctx: Context) {
@@ -61,9 +64,15 @@ class RvgService : Service() {
         val state = BindingState.from(this)
         val manager = RebindManager(
             AndroidSecureSettings(this), state,
-            { RvgAccessibilityService.isEnabled() }
+            { RvgAccessibilityService.isEnabled() },
+            keepEnabled = { state.keepEnabled },
+            deliberateOff = {
+                RvgAccessibilityService.lastEventPackage == "com.android.settings" &&
+                    System.currentTimeMillis() - RvgAccessibilityService.lastEventAtMs.get() < 120_000
+            },
+            onDeliberateOff = { state.setKeepEnabled(false) }
         )
-        if (!manager.isListed()) return
+        if (!manager.isListed() && !state.keepEnabled) return
         if (state.attemptsInEpisode() >= RebindManager.MAX_ATTEMPTS_PER_EPISODE) return
         val last = state.lastAttemptMs()
         if (last > 0 && System.currentTimeMillis() - last < RebindManager.MIN_INTERVAL_MS) return
@@ -93,7 +102,16 @@ class RvgService : Service() {
             .setContentText("Listening on port $PORT")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .build()
-        // startForeground(2, n) // Disabled - not needed, causes Android 14+ crash
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                startForeground(2, n,
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(2, n)
+            }
+        } catch (_: Exception) {
+            // Never let foreground promotion kill the agent.
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

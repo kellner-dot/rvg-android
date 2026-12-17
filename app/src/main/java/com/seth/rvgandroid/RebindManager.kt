@@ -10,10 +10,11 @@ package com.seth.rvgandroid
  * android.permission.WRITE_SECURE_SETTINGS`, persists across reboots) and
  * rewrites Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES.
  *
- * HARD RULE — the rebind runs ONLY when the secure setting still lists our
- * service. If the component is absent, the user turned it off (or never
- * enabled it): that is a deliberate user state, not a drop, and we do
- * nothing. The fix never re-enables something Seth deliberately disabled.
+ * 1.3.8: Dec 17 the system stripped the listing itself (listed=false,
+ * process alive, crashCount 0), so not-listed no longer proves a deliberate
+ * toggle-off. Restore of a stripped listing runs ONLY under Seth's explicit
+ * opt-in (keepEnabled, set in the app); a deliberate toggle-off (Settings
+ * foreground at unbind) clears the opt-in and is never fought.
  *
  * TOGGLE, not re-assert: our drop leaves the service LISTED but unbound, so
  * writing the same value would be a no-op — the system has nothing to
@@ -60,7 +61,10 @@ class RebindManager(
     private val isBound: () -> Boolean,
     private val component: String = COMPONENT,
     private val sleepMs: (Long) -> Unit = { Thread.sleep(it) },
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val keepEnabled: () -> Boolean = { false },
+    private val deliberateOff: () -> Boolean = { false },
+    private val onDeliberateOff: () -> Unit = {}
 ) {
     companion object {
         const val COMPONENT =
@@ -94,19 +98,38 @@ class RebindManager(
             RebindResult(outcome, detail, history.attemptsInEpisode(), nowMs() - start)
 
         if (isBound()) return done("ALREADY_BOUND", "service already bound")
-        if (!isListed()) {
-            return done(
-                "REFUSED_NOT_LISTED",
-                "service not listed in enabled_accessibility_services; " +
-                    "user state, not a drop — doing nothing"
-            )
-        }
         if (history.attemptsInEpisode() >= MAX_ATTEMPTS_PER_EPISODE) {
             return done("REFUSED_CAP", "attempt cap reached for this episode; needs a finger")
         }
         val last = history.lastAttemptMs()
         if (last > 0 && nowMs() - last < MIN_INTERVAL_MS) {
             return done("REFUSED_COOLDOWN", "last attempt too recent")
+        }
+        if (!isListed()) {
+            if (deliberateOff()) {
+                onDeliberateOff()
+                return done("REFUSED_DELIBERATE_OFF",
+                    "Settings was foreground at unbind; opt-in cleared, not fighting it")
+            }
+            if (!keepEnabled()) {
+                return done("REFUSED_NOT_LISTED",
+                    "service not listed and keep-enabled opt-in is off — doing nothing")
+            }
+            // System stripped the listing: restore it under opt-in.
+            val cur = try {
+                store.get(SecureSettingsKeys.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+            } catch (_: Exception) {
+                return done("ERROR", "read of enabled_accessibility_services failed")
+            }
+            if (!store.put(SecureSettingsKeys.ENABLED_ACCESSIBILITY_SERVICES,
+                    AccessibilityServicesList.withService(cur, component))) {
+                return done("ERROR", "restore write failed (missing WRITE_SECURE_SETTINGS grant?)")
+            }
+            if (!store.put(SecureSettingsKeys.ACCESSIBILITY_ENABLED, "1")) {
+                return done("ERROR", "accessibility_enabled write failed")
+            }
+            history.recordAttempt(nowMs())
+            return pollBound { a, b -> done(a, b) }
         }
 
         // Toggle: remove -> write -> delay -> re-add -> write. Re-read after
@@ -141,7 +164,10 @@ class RebindManager(
             return done("ERROR", "accessibility_enabled write failed")
         }
         history.recordAttempt(nowMs())
+        return pollBound { a, b -> done(a, b) }
+    }
 
+    private fun pollBound(done: (String, String) -> RebindResult): RebindResult {
         val deadline = nowMs() + POLL_TIMEOUT_MS
         while (nowMs() < deadline) {
             if (isBound()) {

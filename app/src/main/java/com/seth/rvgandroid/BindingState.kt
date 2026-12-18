@@ -25,6 +25,7 @@ class BindingState private constructor(private val prefs: SharedPreferences) : R
         private const val K_LAST_ATTEMPT = "lastRebindAttemptMs"
         private const val K_LAST_OUTCOME = "lastRebindOutcome"
         private const val K_KEEP_ENABLED = "keepAccessibilityEnabled"
+        private const val K_KEEP_SET = "keepAccessibilityEnabledSet"
 
         fun from(ctx: Context): BindingState =
             BindingState(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
@@ -37,10 +38,23 @@ class BindingState private constructor(private val prefs: SharedPreferences) : R
     val lastDestroyAtMs: Long get() = prefs.getLong(K_DESTROY_AT, 0)
     val lastOutcome: String? get() = prefs.getString(K_LAST_OUTCOME, null)
     /** 1.3.8 opt-in: Seth explicitly asked the watchdog to restore the
-     *  listing if the system strips it. Default off; cleared on a
-     *  deliberate Settings toggle-off. */
-    val keepEnabled: Boolean get() = prefs.getBoolean(K_KEEP_ENABLED, false)
-    fun setKeepEnabled(on: Boolean) { prefs.edit().putBoolean(K_KEEP_ENABLED, on).apply() }
+     *  listing if the system strips it. Cleared on a deliberate Settings
+     *  toggle-off.
+     *  1.3.9: DEFAULT ON. The 1.3.8 opt-in never got its one finger tap,
+     *  so strips #28/#29 stayed finger-only recoveries even though Seth
+     *  had ordered the behavior. His explicit order Dec 17, 2026
+     *  ("Diagnose and fix with an update") makes keep-enabled the shipped
+     *  default on his own device: until a value is EXPLICITLY stored
+     *  (toggle in MainActivity, or the deliberate-off clear), the
+     *  watchdog treats keep-enabled as ON. An explicit OFF is always
+     *  honored and never overridden. */
+    val keepEnabled: Boolean
+        get() = if (prefs.contains(K_KEEP_SET)) prefs.getBoolean(K_KEEP_ENABLED, true) else true
+    /** True once a keep-enabled value has been explicitly stored. */
+    val keepEnabledExplicit: Boolean get() = prefs.contains(K_KEEP_SET)
+    fun setKeepEnabled(on: Boolean) {
+        prefs.edit().putBoolean(K_KEEP_ENABLED, on).putBoolean(K_KEEP_SET, true).apply()
+    }
 
     override fun attemptsInEpisode(): Int = prefs.getInt(K_ATTEMPTS, 0)
     override fun lastAttemptMs(): Long = prefs.getLong(K_LAST_ATTEMPT, 0)

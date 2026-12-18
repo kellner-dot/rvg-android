@@ -157,6 +157,7 @@ class ApiServer(private val ctx: Context, private val http: HttpServer) {
             .put("wasListedAtLastUnbind", BindingState.from(ctx).wasListedAtLastUnbind)
             .put("lastDestroyAtMs", BindingState.from(ctx).lastDestroyAtMs)
             .put("keepEnabled", BindingState.from(ctx).keepEnabled)
+            .put("keepEnabledExplicit", BindingState.from(ctx).keepEnabledExplicit)
             .put("batteryExempt", (ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
             .put("imeEnabled", RvgInputMethodService.isEnabled(ctx))
             .put("imeActive", RvgInputMethodService.isActive(ctx))

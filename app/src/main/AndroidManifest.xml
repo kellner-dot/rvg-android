@@ -83,6 +83,11 @@
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- 1.3.9: self-update landed — restart the agent so the
+                     binding watchdog re-checks (and, under keep-enabled,
+                     restores) the accessibility listing right away. -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
 

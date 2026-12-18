@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             Screenshots: ${if (acc) "READY (via accessibility)" else "need accessibility"}
             Battery optimization disabled: $battOk
             Keyboard: ${ImeToggleAndroid.shortName(imeState.current)} (RVG enabled: ${if (imeState.rvgEnabled) "yes" else "no"}${if (!grant) ", one-tap switch needs the adb grant" else ""})
-            Auto-rebind: ${if (grant) "available (grant held)" else "unavailable — one-time adb grant needed"} (keep-enabled opt-in: ${bs.keepEnabled})
+            Auto-rebind: ${if (grant) "available (grant held)" else "unavailable — one-time adb grant needed"} (keep-enabled: ${bs.keepEnabled}${if (!bs.keepEnabledExplicit) " — 1.3.9 default ON, tap the toggle below to turn OFF" else ""})
             Unbinds: ${bs.unbindCount}${if (bs.lastUnbindAtMs > 0) " (last ${java.util.Date(bs.lastUnbindAtMs)})" else ""}
             Last rebind: ${bs.lastOutcome ?: "—"}
             Update: ${UpdateManager.updateVersion(this)?.let { "v$it available" } ?: "latest"}${UpdateManager.lastUpdateError(this)?.let { " (last error: $it)" } ?: ""}

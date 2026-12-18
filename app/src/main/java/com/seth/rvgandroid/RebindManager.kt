@@ -15,6 +15,10 @@ package com.seth.rvgandroid
  * toggle-off. Restore of a stripped listing runs ONLY under Seth's explicit
  * opt-in (keepEnabled, set in the app); a deliberate toggle-off (Settings
  * foreground at unbind) clears the opt-in and is never fought.
+ * 1.3.9: keepEnabled now DEFAULTS ON (BindingState) per Seth's Dec 17
+ * order — the 1.3.8 opt-in tap never happened, so every strip stayed a
+ * finger recovery. An explicitly stored OFF (toggle or deliberate-off
+ * clear) is still honored exactly as in 1.3.8.
  *
  * TOGGLE, not re-assert: our drop leaves the service LISTED but unbound, so
  * writing the same value would be a no-op — the system has nothing to
